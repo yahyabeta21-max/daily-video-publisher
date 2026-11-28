@@ -1,16 +1,20 @@
 version: 2.1
 
 jobs:
-  test_setup:
+  publish_one_video:
     docker:
       - image: cimg/python:3.11
+    resource_class: small
     steps:
       - checkout
       - run:
-          name: Check setup
-          command: echo "Daily Video Publisher setup OK"
+          name: Install dependencies
+          command: pip install -r requirements.txt
+      - run:
+          name: Publish one queued video
+          command: python -u publish_one.py
 
 workflows:
-  test:
+  publish_one:
     jobs:
-      - test_setup
+      - publish_one_video
