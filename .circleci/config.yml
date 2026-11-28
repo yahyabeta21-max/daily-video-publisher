@@ -1,0 +1,16 @@
+version: 2.1
+
+jobs:
+  test_setup:
+    docker:
+      - image: cimg/python:3.11
+    steps:
+      - checkout
+      - run:
+          name: Check setup
+          command: echo "Daily Video Publisher setup OK"
+
+workflows:
+  test:
+    jobs:
+      - test_setup
