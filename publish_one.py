@@ -15,7 +15,6 @@ import requests
 BUFFER_API_URL = "https://api.buffer.com"
 GITHUB_API_URL = "https://api.github.com"
 
-# Repo ديالنا ثابت باش مايبقاش أي confusion فـ CircleCI env
 GITHUB_REPO = "yahyabeta21-max/daily-video-publisher"
 
 PLATFORMS = [
@@ -26,8 +25,6 @@ PLATFORMS = [
     ).split(",")
     if p.strip()
 ]
-
-POST_TEXT = os.getenv("POST_TEXT") or ""
 
 RELEASE_TAG = (
     os.getenv("GITHUB_RELEASE_TAG")
@@ -49,6 +46,30 @@ YOUTUBE_MADE_FOR_KIDS = (
     or "0"
 ).strip() == "1"
 
+
+# ============================================================
+# HASHTAGS
+# ============================================================
+
+INSTAGRAM_HASHTAGS = (
+    "#Geography #WorldFacts #DidYouKnow "
+    "#ViralReels #ExplorePage"
+)
+
+TIKTOK_HASHTAGS = (
+    "#Geography #WorldFacts #MapTok #DidYouKnow "
+    "#LearnOnTikTok #WorldMapTales #Fyp #ForYou #Viral"
+)
+
+YOUTUBE_HASHTAGS = (
+    "#Shorts #Geography #WorldFacts #DidYouKnow "
+    "#MapFacts #EducationalShorts #ViralShorts #WorldMapTales"
+)
+
+
+# ============================================================
+# CHANNEL IDS
+# ============================================================
 
 ENV_CHANNEL_IDS = {
     "tiktok": "BUFFER_TIKTOK_CHANNEL_ID",
@@ -87,10 +108,6 @@ def env(name: str, required: bool = False) -> str:
 # ============================================================
 
 def github_write_headers() -> Dict[str, str]:
-    """
-    Token is ONLY used for write operations
-    such as updating the Release Asset label.
-    """
     token = env("GITHUB_TOKEN", required=True)
 
     return {
@@ -101,10 +118,6 @@ def github_write_headers() -> Dict[str, str]:
 
 
 def github_public_headers() -> Dict[str, str]:
-    """
-    Public repo -> release can be read without authentication.
-    This avoids token-related 404 problems.
-    """
     return {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -193,7 +206,7 @@ def list_queue_assets(
 
         assets.append(asset)
 
-    # أقدم فيديو هو الأول
+    # Oldest unpublished video first
     assets.sort(
         key=lambda a: (
             a.get("created_at") or "",
@@ -233,7 +246,95 @@ def update_asset_label(
 
 
 # ============================================================
-# BUFFER
+# TITLE FROM FILE NAME
+# ============================================================
+
+def video_title_from_filename(filename: str) -> str:
+
+    title = Path(filename).stem
+
+    # "_" -> spaces
+    title = re.sub(
+        r"_+",
+        " ",
+        title,
+    )
+
+    # Remove hashtags if accidentally present in file name
+    title = re.sub(
+        r"#\S+",
+        "",
+        title,
+    )
+
+    # Remove duplicated spaces
+    title = re.sub(
+        r"\s+",
+        " ",
+        title,
+    ).strip()
+
+    # Safety for YouTube / Buffer
+    title = (
+        title
+        .replace("<", "")
+        .replace(">", "")
+    )
+
+    return title or "Short video"
+
+
+def youtube_title_from_filename(filename: str) -> str:
+
+    title = video_title_from_filename(
+        filename
+    )
+
+    return title[:100].rstrip()
+
+
+# ============================================================
+# TEXT PER PLATFORM
+# ============================================================
+
+def platform_text(
+    service: str,
+    filename: str,
+) -> str:
+
+    title = video_title_from_filename(
+        filename
+    )
+
+    # Instagram:
+    # TITLE + Instagram hashtags
+    if service == "instagram":
+
+        return (
+            f"{title} "
+            f"{INSTAGRAM_HASHTAGS}"
+        )
+
+    # TikTok:
+    # TITLE + TikTok hashtags
+    if service == "tiktok":
+
+        return (
+            f"{title} "
+            f"{TIKTOK_HASHTAGS}"
+        )
+
+    # YouTube:
+    # Description ONLY = YouTube hashtags
+    if service == "youtube":
+
+        return YOUTUBE_HASHTAGS
+
+    return title
+
+
+# ============================================================
+# BUFFER GRAPHQL
 # ============================================================
 
 def buffer_graphql(
@@ -257,7 +358,9 @@ def buffer_graphql(
 
     try:
         data = r.json()
+
     except Exception:
+
         raise RuntimeError(
             f"Buffer returned non-JSON "
             f"({r.status_code}): "
@@ -265,11 +368,15 @@ def buffer_graphql(
         )
 
     if r.status_code != 200:
+
         raise RuntimeError(
-            f"Buffer HTTP {r.status_code}: {data}"
+            f"Buffer HTTP "
+            f"{r.status_code}: "
+            f"{data}"
         )
 
     if data.get("errors"):
+
         raise RuntimeError(
             f"Buffer GraphQL error: "
             f"{data['errors']}"
@@ -277,6 +384,10 @@ def buffer_graphql(
 
     return data
 
+
+# ============================================================
+# BUFFER CHANNELS
+# ============================================================
 
 def list_channels(
     api_key: str,
@@ -347,7 +458,9 @@ def list_channels(
             .get("channels") or []
         )
 
-        channels.extend(found)
+        channels.extend(
+            found
+        )
 
     return channels
 
@@ -357,21 +470,24 @@ def resolve_channel(
     service: str,
 ) -> str:
 
-    env_name = ENV_CHANNEL_IDS[service]
+    env_name = ENV_CHANNEL_IDS[
+        service
+    ]
 
     explicit = (
         os.getenv(env_name)
         or ""
     ).strip()
 
-    # إلا عطينا ID يدوياً
     if explicit:
+
         print(
             f"CHANNEL {service}: "
             f"using explicit ID "
             f"{explicit}",
             flush=True,
         )
+
         return explicit
 
     matches = [
@@ -404,6 +520,7 @@ def resolve_channel(
         )
 
     if not matches:
+
         raise RuntimeError(
             f"No active {service} "
             f"channel found in Buffer."
@@ -414,43 +531,6 @@ def resolve_channel(
         f"channels found. "
         f"Set {env_name} in CircleCI."
     )
-
-
-# ============================================================
-# YOUTUBE TITLE
-# ============================================================
-
-def youtube_title_from_filename(
-    filename: str,
-) -> str:
-
-    title = Path(filename).stem
-
-    # underscores -> spaces
-    title = re.sub(
-        r"_+",
-        " ",
-        title,
-    )
-
-    # multiple spaces
-    title = re.sub(
-        r"\s+",
-        " ",
-        title,
-    ).strip()
-
-    # YouTube title safety
-    title = (
-        title
-        .replace("<", "")
-        .replace(">", "")
-    )
-
-    if not title:
-        title = "Short video"
-
-    return title[:100].rstrip()
 
 
 # ============================================================
@@ -487,7 +567,6 @@ def service_metadata(
             }
         }
 
-    # TikTok ما محتاجش metadata إضافية هنا
     return None
 
 
@@ -531,7 +610,6 @@ def create_buffer_video_post(
         "url": video_url,
     }
 
-    # thumbnail offset only for these
     if service in {
         "instagram",
         "tiktok",
@@ -541,11 +619,30 @@ def create_buffer_video_post(
             "thumbnailOffset": 1000,
         }
 
+    # IMPORTANT:
+    #
+    # Instagram:
+    # TITLE + Instagram hashtags
+    #
+    # TikTok:
+    # TITLE + TikTok hashtags
+    #
+    # YouTube:
+    # DESCRIPTION = YouTube hashtags
+    #
     post_input: Dict[str, Any] = {
-        "text": POST_TEXT,
+
+        "text": platform_text(
+            service,
+            filename,
+        ),
+
         "channelId": channel_id,
+
         "schedulingType": "automatic",
+
         "mode": "shareNow",
+
         "assets": [
             {
                 "video": video,
@@ -559,7 +656,10 @@ def create_buffer_video_post(
     )
 
     if metadata:
-        post_input["metadata"] = metadata
+
+        post_input["metadata"] = (
+            metadata
+        )
 
     data = buffer_graphql(
         api_key,
@@ -589,26 +689,33 @@ def create_buffer_video_post(
             f"{result.get('message')}"
         )
 
-    post = result.get("post")
+    post = result.get(
+        "post"
+    )
 
     if not post:
+
         raise RuntimeError(
             f"Unexpected Buffer response "
-            f"for {service}: {data}"
+            f"for {service}: "
+            f"{data}"
         )
 
     return post
 
 
 # ============================================================
-# GITHUB STATE
+# STATE
 # ============================================================
 
 def state_label(
     sent: Set[str],
 ) -> str:
 
-    if set(PLATFORMS).issubset(sent):
+    if set(
+        PLATFORMS
+    ).issubset(sent):
+
         return "published"
 
     ordered = [
@@ -634,7 +741,6 @@ def main() -> int:
         required=True,
     )
 
-    # Token خاص غير بالكتابة على label
     env(
         "GITHUB_TOKEN",
         required=True,
@@ -646,22 +752,24 @@ def main() -> int:
         "youtube",
     }
 
-    if set(PLATFORMS) != expected_platforms:
+    if set(
+        PLATFORMS
+    ) != expected_platforms:
+
         raise RuntimeError(
-            "BUFFER_PLATFORMS must contain "
-            "exactly: "
+            "BUFFER_PLATFORMS must contain exactly: "
             "tiktok,instagram,youtube"
         )
 
-    # ----------------------------
+    # ========================================================
     # GET RELEASE
-    # ----------------------------
+    # ========================================================
 
     release = github_get_release()
 
-    # ----------------------------
+    # ========================================================
     # GET QUEUE
-    # ----------------------------
+    # ========================================================
 
     queue = list_queue_assets(
         release
@@ -678,7 +786,7 @@ def main() -> int:
 
         return 0
 
-    # فيديو واحد فقط
+    # ONE VIDEO PER RUN
     asset = queue[0]
 
     asset_id = int(
@@ -698,6 +806,7 @@ def main() -> int:
     ).strip()
 
     if not video_url:
+
         raise RuntimeError(
             "GitHub Release Asset "
             "has no browser_download_url."
@@ -712,6 +821,10 @@ def main() -> int:
         current_label
     )
 
+    title = video_title_from_filename(
+        filename
+    )
+
     print(
         "=" * 70,
         flush=True,
@@ -719,6 +832,11 @@ def main() -> int:
 
     print(
         f"VIDEO: {filename}",
+        flush=True,
+    )
+
+    print(
+        f"TITLE: {title}",
         flush=True,
     )
 
@@ -734,7 +852,62 @@ def main() -> int:
     )
 
     print(
-        f"VIDEO URL: {video_url}",
+        "=" * 70,
+        flush=True,
+    )
+
+    # ========================================================
+    # SHOW TEXTS
+    # ========================================================
+
+    print(
+        "\nINSTAGRAM TEXT:",
+        flush=True,
+    )
+
+    print(
+        platform_text(
+            "instagram",
+            filename,
+        ),
+        flush=True,
+    )
+
+    print(
+        "\nTIKTOK TEXT:",
+        flush=True,
+    )
+
+    print(
+        platform_text(
+            "tiktok",
+            filename,
+        ),
+        flush=True,
+    )
+
+    print(
+        "\nYOUTUBE TITLE:",
+        flush=True,
+    )
+
+    print(
+        youtube_title_from_filename(
+            filename
+        ),
+        flush=True,
+    )
+
+    print(
+        "\nYOUTUBE DESCRIPTION:",
+        flush=True,
+    )
+
+    print(
+        platform_text(
+            "youtube",
+            filename,
+        ),
         flush=True,
     )
 
@@ -743,9 +916,9 @@ def main() -> int:
         flush=True,
     )
 
-    # ----------------------------
+    # ========================================================
     # BUFFER CHANNELS
-    # ----------------------------
+    # ========================================================
 
     channels = list_channels(
         buffer_api_key
@@ -758,18 +931,20 @@ def main() -> int:
         if service in already_sent:
             continue
 
-        resolved[service] = resolve_channel(
-            channels,
-            service,
+        resolved[service] = (
+            resolve_channel(
+                channels,
+                service,
+            )
         )
 
     sent = set(
         already_sent
     )
 
-    # ----------------------------
+    # ========================================================
     # PUBLISH
-    # ----------------------------
+    # ========================================================
 
     for service in PLATFORMS:
 
@@ -784,7 +959,8 @@ def main() -> int:
             continue
 
         print(
-            f"\nPUBLISHING -> {service}",
+            f"\nPUBLISHING -> "
+            f"{service}",
             flush=True,
         )
 
@@ -792,7 +968,9 @@ def main() -> int:
 
             post = create_buffer_video_post(
                 api_key=buffer_api_key,
-                channel_id=resolved[service],
+                channel_id=resolved[
+                    service
+                ],
                 service=service,
                 video_url=video_url,
                 filename=filename,
@@ -808,7 +986,6 @@ def main() -> int:
                 service
             )
 
-            # نسجلو النجاح مباشرة
             label = state_label(
                 sent
             )
@@ -819,7 +996,8 @@ def main() -> int:
             )
 
             print(
-                f"GITHUB STATE -> {label}",
+                f"GITHUB STATE -> "
+                f"{label}",
                 flush=True,
             )
 
@@ -837,27 +1015,29 @@ def main() -> int:
             )
 
             print(
-                "Platforms that already succeeded "
-                "are saved in the GitHub "
-                "Release Asset label.",
+                "Successful platforms "
+                "are already saved "
+                "in the GitHub asset label.",
                 flush=True,
             )
 
             print(
-                "Next retry will skip them "
-                "to reduce duplicate publishing.",
+                "Next retry will skip "
+                "the platforms that "
+                "already succeeded.",
                 flush=True,
             )
 
             return 1
 
-    # ----------------------------
+    # ========================================================
     # FINAL
-    # ----------------------------
+    # ========================================================
 
-    if expected_platforms.issubset(sent):
+    if expected_platforms.issubset(
+        sent
+    ):
 
-        # تأكيد final state
         update_asset_label(
             asset_id,
             "published",
