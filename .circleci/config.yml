@@ -5,6 +5,12 @@ jobs:
     docker:
       - image: cimg/python:3.11
     resource_class: small
+    environment:
+      BUFFER_PLATFORMS: tiktok,instagram,youtube
+      GITHUB_RELEASE_TAG: queue-v1
+      YOUTUBE_CATEGORY_ID: "24"
+      YOUTUBE_PRIVACY: public
+      YOUTUBE_MADE_FOR_KIDS: "0"
     steps:
       - checkout
       - run:
