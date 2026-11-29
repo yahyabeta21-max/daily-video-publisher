@@ -77,7 +77,6 @@ ENV_CHANNEL_IDS = {
     "youtube": "BUFFER_YOUTUBE_CHANNEL_ID",
 }
 
-
 VIDEO_EXTS = {
     ".mp4",
     ".mov",
@@ -126,7 +125,6 @@ def github_public_headers() -> Dict[str, str]:
 
 
 def github_get_release() -> Dict[str, Any]:
-
     url = (
         f"{GITHUB_API_URL}/repos/"
         f"{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
@@ -162,7 +160,6 @@ def github_get_release() -> Dict[str, Any]:
 
 
 def parse_sent_label(label: str) -> Set[str]:
-
     label = (label or "").strip().lower()
 
     if label == "published":
@@ -253,14 +250,33 @@ def video_title_from_filename(filename: str) -> str:
 
     title = Path(filename).stem
 
-    # "_" -> spaces
+    # --------------------------------------------------------
+    # GitHub Releases may change:
+    #
+    # China Is Building a 4,500 KM Wall...
+    #
+    # into something like:
+    #
+    # China.Is.Building.a.4.500.KM.Wall...
+    #
+    # Here we restore it.
+    # --------------------------------------------------------
+
+    # Restore thousand separator:
+    # 4.500 -> 4,500
     title = re.sub(
-        r"_+",
-        " ",
+        r"(?<=\d)\.(?=\d{3}(?:\D|$))",
+        ",",
         title,
     )
 
-    # Remove hashtags if accidentally present in file name
+    # Remaining dots -> spaces
+    title = title.replace(".", " ")
+
+    # Underscores -> spaces
+    title = title.replace("_", " ")
+
+    # Remove accidental hashtags from filename
     title = re.sub(
         r"#\S+",
         "",
@@ -274,7 +290,7 @@ def video_title_from_filename(filename: str) -> str:
         title,
     ).strip()
 
-    # Safety for YouTube / Buffer
+    # Safety
     title = (
         title
         .replace("<", "")
@@ -285,7 +301,6 @@ def video_title_from_filename(filename: str) -> str:
 
 
 def youtube_title_from_filename(filename: str) -> str:
-
     title = video_title_from_filename(
         filename
     )
@@ -325,7 +340,7 @@ def platform_text(
         )
 
     # YouTube:
-    # Description ONLY = YouTube hashtags
+    # Description ONLY = hashtags
     if service == "youtube":
 
         return YOUTUBE_HASHTAGS
@@ -360,7 +375,6 @@ def buffer_graphql(
         data = r.json()
 
     except Exception:
-
         raise RuntimeError(
             f"Buffer returned non-JSON "
             f"({r.status_code}): "
@@ -368,7 +382,6 @@ def buffer_graphql(
         )
 
     if r.status_code != 200:
-
         raise RuntimeError(
             f"Buffer HTTP "
             f"{r.status_code}: "
@@ -376,7 +389,6 @@ def buffer_graphql(
         )
 
     if data.get("errors"):
-
         raise RuntimeError(
             f"Buffer GraphQL error: "
             f"{data['errors']}"
@@ -458,9 +470,7 @@ def list_channels(
             .get("channels") or []
         )
 
-        channels.extend(
-            found
-        )
+        channels.extend(found)
 
     return channels
 
@@ -619,17 +629,6 @@ def create_buffer_video_post(
             "thumbnailOffset": 1000,
         }
 
-    # IMPORTANT:
-    #
-    # Instagram:
-    # TITLE + Instagram hashtags
-    #
-    # TikTok:
-    # TITLE + TikTok hashtags
-    #
-    # YouTube:
-    # DESCRIPTION = YouTube hashtags
-    #
     post_input: Dict[str, Any] = {
 
         "text": platform_text(
@@ -656,7 +655,6 @@ def create_buffer_video_post(
     )
 
     if metadata:
-
         post_input["metadata"] = (
             metadata
         )
@@ -831,12 +829,12 @@ def main() -> int:
     )
 
     print(
-        f"VIDEO: {filename}",
+        f"VIDEO FILE: {filename}",
         flush=True,
     )
 
     print(
-        f"TITLE: {title}",
+        f"CLEAN TITLE: {title}",
         flush=True,
     )
 
@@ -857,11 +855,11 @@ def main() -> int:
     )
 
     # ========================================================
-    # SHOW TEXTS
+    # SHOW FINAL TEXTS
     # ========================================================
 
     print(
-        "\nINSTAGRAM TEXT:",
+        "\nINSTAGRAM:",
         flush=True,
     )
 
@@ -874,7 +872,7 @@ def main() -> int:
     )
 
     print(
-        "\nTIKTOK TEXT:",
+        "\nTIKTOK:",
         flush=True,
     )
 
