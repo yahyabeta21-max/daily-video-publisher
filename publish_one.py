@@ -41,7 +41,7 @@ def github_repo() -> str:
     repo = env("CIRCLE_PROJECT_REPONAME")
     if owner and repo:
         return f"{owner}/{repo}"
-    return "yahybeta21-max/daily-video-publisher"
+    return "yahyabeta21-max/daily-video-publisher"
 
 
 def github_headers() -> Dict[str, str]:
